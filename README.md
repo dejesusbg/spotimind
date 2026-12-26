@@ -110,10 +110,11 @@ Without a key, the button is just disabled.
 **Does it upload my music?** Your songs go to your own Google Drive, so Colab can read them. They're never added to this repository. "Why?" sends Gemini the
 titles, the artists and the numbers of two songs, never the audio.
 
-**Can I sell something made with it?** No. TRIBE v2 is [non-commercial](https://creativecommons.org/licenses/by-nc/4.0/), so this is too.
+**Can I sell something made with it?** Not with TRIBE v2, which is [non-commercial](https://creativecommons.org/licenses/by-nc/4.0/). The code in this repository is MIT, but the
+model and what it predicts aren't.
 
 ## Want to help?
 
 You can [see how it works inside](docs/details.md), or [open an issue](https://github.com/dejesusbg/spotimind/issues) if something breaks.
 
-[Every file and endpoint](docs/DATA_CONTRACT.md) · Inspired by [Reeled In](https://github.com/sxnnywu/reeled-in)
+[Every file and endpoint](docs/DATA_CONTRACT.md) · Inspired by [Reeled In](https://github.com/sxnnywu/reeled-in) · [MIT license](LICENSE)
