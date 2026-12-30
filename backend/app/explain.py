@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 
-DEFAULT_MODEL = "gemini-3.8-flash"  # latest stable Flash per ai.google.dev/gemini-api/docs/models (2026-10); override with GEMINI_MODEL
+DEFAULT_MODEL = "gemini-helium"  # Gemini 4 Helium; override with GEMINI_MODEL
 
 
 def load_dotenv(path: Path = Path(__file__).resolve().parents[1] / ".env") -> None:
@@ -98,6 +98,8 @@ def build_prompt(a: dict, b: dict, net_names: dict[str, str], sims: dict[str, fl
 FALLBACK_MODEL = "gemini-3.5-flash"  # older stable Flash, used when the main model is overloaded
 TRANSIENT_CODES = {429, 500, 503, 504}
 RETRY_DELAYS_S = (1.0, 3.0)
+# The prompt already holds every number and rule, so long thinking only makes the answer slower.
+CONFIG = {"thinking_config": {"thinking_level": "minimal"}}
 
 
 class GeminiBusy(RuntimeError):
@@ -123,7 +125,7 @@ def generate(prompt: str, sleep=time.sleep) -> tuple[str, str]:
     for m in models:
         for attempt in range(len(RETRY_DELAYS_S) + 1):
             try:
-                resp = client.models.generate_content(model=m, contents=prompt)
+                resp = client.models.generate_content(model=m, contents=prompt, config=CONFIG)
                 return (resp.text or "").strip(), m
             except errors.APIError as e:
                 if e.code not in TRANSIENT_CODES:

@@ -133,7 +133,7 @@ class _FakeModels:
     def __init__(self, script):
         self.script, self.calls = list(script), []
 
-    def generate_content(self, model, contents):
+    def generate_content(self, model, contents, config=None):
         self.calls.append(model)
         step = self.script.pop(0)
         if isinstance(step, Exception):
