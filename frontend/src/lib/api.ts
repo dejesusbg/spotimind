@@ -117,8 +117,10 @@ export const api = {
 
   async mesh(): Promise<Mesh> {
     type Buf = { offset: number; count: number };
-    const desc = await getJson<{ n_vertices: number; n_parcels: number; buffers: Record<string, Buf | undefined> }>("/api/mesh");
-    const res = await fetch(`${API_BASE}/api/mesh/bin`);
+    // The two files only work as a pair, so never mix a new one with an old one the browser saved.
+    const fresh: RequestInit = { cache: "no-cache" };
+    const desc = await getJson<{ n_vertices: number; n_parcels: number; buffers: Record<string, Buf | undefined> }>("/api/mesh", fresh);
+    const res = await fetch(`${API_BASE}/api/mesh/bin`, fresh);
     if (!res.ok) throw new Error(`mesh: ${res.status}`);
     const buf = await res.arrayBuffer();
     const { positions, faces, parcel, normals, shade } = desc.buffers;

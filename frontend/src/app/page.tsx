@@ -34,6 +34,7 @@ export default function Home() {
   const [networks, setNetworks] = useState<NetworksDoc | null>(null);
   const [mesh, setMesh] = useState<Mesh | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [meshError, setMeshError] = useState<string | null>(null); // apart, so loading a song doesn't clear it
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -62,7 +63,7 @@ export default function Home() {
         if (s.length) setSelectedId(s[0].id);
       })
       .catch((e) => setError(`Could not reach the backend at ${API_BASE}: ${message(e)}`));
-    api.mesh().then(setMesh).catch((e) => setError((earlier) => earlier ?? `The brain failed to load: ${message(e)}`));
+    api.mesh().then(setMesh).catch((e) => setMeshError(`The brain failed to load: ${message(e)}`));
   }, []);
 
   const select = useCallback((id: string) => {
@@ -205,7 +206,7 @@ export default function Home() {
           {expanded && current && (
             <p className="inset-x-0 text-ink-2 desk:absolute desk:top-[3.75rem]">{overlap} of {current.compare.k} songs {overlap === 1 ? "is" : "are"} in both lists</p>
           )}
-          {error && <p role="alert" className="text-hot">{error}</p>}
+          {(error ?? meshError) && <p role="alert" className="text-hot">{error ?? meshError}</p>}
         </div>
         <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-6">
           <SongSearch songs={songs} selectedId={selectedId} onSelect={select} />
