@@ -8,7 +8,7 @@
 <p align="center"><b>Find songs that feel alike.</b><br>Matched by how a brain would respond to them, not by tempo or genre.</p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="640" alt="Spotimind with Laufey’s How I Get at 1:55. A large 3D brain, coloured by predicted response, sits between two lists: songs that feel alike and songs that sound alike. Under it, a map shows how 8 brain networks respond over the whole song.">
+  <img src="docs/screenshot.png" width="640" alt="Spotimind with Laufey’s How I Get at 1:55. A large 3D brain, coloured by predicted response, sits between two lists: songs that feel alike and songs that sound alike.">
 </p>
 
 
@@ -45,7 +45,7 @@ I ran it on 101 of my own songs: 38 minutes on a free T4, no failures.
 - **The raw audio keeps recommending the same artist.** A song's single closest audio match is by the same artist half the time (50%). In the brain view that drops to 10%.
 
 <p align="center">
-  <img src="docs/neighbors.png" width="640" alt="Spotimind comparing How I Get with Olivia Rodrigo’s traitor. The map shows both songs’ brain responses, one under the other, and a panel on the right explains why they might match.">
+  <img src="docs/neighbors.png" width="640" alt="Spotimind comparing How I Get with Olivia Rodrigo’s traitor. Next to the 3D brain, a panel explains why they might match. Under them, a map shows how 8 brain networks respond to both songs, one under the other.">
 </p>
 
 ## Get Spotimind
