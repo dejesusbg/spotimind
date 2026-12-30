@@ -66,6 +66,8 @@ export type Mesh = {
   positions: Float32Array;
   faces: Uint32Array;
   parcel: Int16Array;
+  normals: Int16Array | null; // missing in meshes exported before the folded one
+  shade: Uint8Array | null; // fold depth: 255 on the ridges, 0 at the bottom of the folds
   nVertices: number;
   nParcels: number;
 };
@@ -96,7 +98,6 @@ export const api = {
       body: JSON.stringify({ other_id: otherId }),
     }),
   audioUrl: (id: string) => `${API_BASE}/api/audio/${encodeURIComponent(id)}`,
-  coverUrl: (id: string) => `${API_BASE}/api/songs/${encodeURIComponent(id)}/cover`,
 
   async timeline(id: string): Promise<Timeline> {
     const res = await fetch(`${API_BASE}/api/songs/${encodeURIComponent(id)}/timeline`);
@@ -116,28 +117,33 @@ export const api = {
 
   async mesh(): Promise<Mesh> {
     type Buf = { offset: number; count: number };
-    const desc = await getJson<{ n_vertices: number; n_parcels: number; buffers: Record<string, Buf> }>("/api/mesh");
+    const desc = await getJson<{ n_vertices: number; n_parcels: number; buffers: Record<string, Buf | undefined> }>("/api/mesh");
     const res = await fetch(`${API_BASE}/api/mesh/bin`);
     if (!res.ok) throw new Error(`mesh: ${res.status}`);
     const buf = await res.arrayBuffer();
-    const b = desc.buffers;
+    const { positions, faces, parcel, normals, shade } = desc.buffers;
+    if (!positions || !faces || !parcel) throw new Error("mesh: incomplete, run scripts/export_mesh.py");
     return {
-      positions: new Float32Array(buf, b.positions.offset, b.positions.count),
-      faces: new Uint32Array(buf, b.faces.offset, b.faces.count),
-      parcel: new Int16Array(buf, b.parcel.offset, b.parcel.count),
+      positions: new Float32Array(buf, positions.offset, positions.count),
+      faces: new Uint32Array(buf, faces.offset, faces.count),
+      parcel: new Int16Array(buf, parcel.offset, parcel.count),
+      normals: normals ? new Int16Array(buf, normals.offset, normals.count) : null,
+      shade: shade ? new Uint8Array(buf, shade.offset, shade.count) : null,
       nVertices: desc.n_vertices,
       nParcels: desc.n_parcels,
     };
   },
 };
 
-export function songLabel(s: { title: string; artist: string | null }): string {
-  return s.artist ? `${s.artist} · ${s.title}` : s.title;
-}
-
 export function formatTime(t: number): string {
   if (!Number.isFinite(t) || t < 0) return "0:00";
   const m = Math.floor(t / 60);
   const s = Math.floor(t % 60);
   return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/** Signed value with a real minus sign, e.g. +0.088 or −0.014. */
+export function formatSigned(v: number, digits: number): string {
+  const text = Math.abs(v).toFixed(digits);
+  return `${v < 0 && Number(text) !== 0 ? "−" : "+"}${text}`;
 }

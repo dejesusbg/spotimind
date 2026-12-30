@@ -1,65 +1,365 @@
 @import "tailwindcss";
 
-/* Design tokens from DESIGN.md (Spotify-inspired): near-black surfaces, one functional green accent. */
+/*
+ * At rest the page shows four things: the brain, the song, a few matches on each side, and the map.
+ * Everything else is marked .reveal and fades in when you point at it, focus it or press it.
+ *
+ * One dark surface, two inks and three text sizes. The only strong colours are the ones the data paints
+ * (inferno, shared by the 3D brain and the map). --ground is deliberately not black: the lowest end of
+ * inferno is, and those regions must stay visible.
+ */
 :root {
-  --bg: #121212;
-  --surface: #181818;
-  --surface-2: #1f1f1f;
-  --card: #252525;
-  --text: #ffffff;
-  --text-muted: #b3b3b3;
-  --text-soft: #cbcbcb;
-  --border: #4d4d4d;
-  --border-light: #7c7c7c;
-  --green: #1ed760;
-  --green-border: #1db954;
-  --negative: #f3727f;
-  --warning: #ffa42b;
-  --info: #539df5;
+  --ground: #1f1d25;
+  --raised: #2b2832;
+  --line: #413c4b;
+  --ink: #f6f3f4;
+  --ink-2: #aaa5b1;
+  --hot: #fbb13c; /* inferno at about 80%: the mock badge and errors */
   color-scheme: dark;
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-card: var(--card);
-  --color-muted: var(--text-muted);
-  --color-soft: var(--text-soft);
-  --color-line: var(--border);
-  --color-line-light: var(--border-light);
-  --color-green: var(--green);
-  --color-negative: var(--negative);
-  --color-warning: var(--warning);
-  --color-info: var(--info);
-  --font-sans: var(--font-figtree);
-  --font-mono: var(--font-geist-mono);
-  --shadow-card: rgba(0, 0, 0, 0.3) 0px 8px 8px;
-  --shadow-heavy: rgba(0, 0, 0, 0.5) 0px 8px 24px;
-  --shadow-inset: rgb(18, 18, 18) 0px 1px 0px, rgb(124, 124, 124) 0px 0px 0px 1px inset;
+  --color-ground: var(--ground);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-hot: var(--hot);
+  --font-sans: var(--font-instrument), "Helvetica Neue", helvetica, arial, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.25rem;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.4rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --breakpoint-desk: 68rem; /* from here up, everything fits on one screen */
 }
 
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-figtree), "Helvetica Neue", helvetica, arial, "Hiragino Sans", sans-serif;
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
 }
 
-/* Thin dark scrollbars */
-* { scrollbar-width: thin; scrollbar-color: #4d4d4d transparent; }
+@utility link {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  &:hover,
+  &[aria-pressed="true"] {
+    text-decoration-color: var(--ink);
+  }
+}
 
-/* Seek / range input: white track that turns green on hover, like a music player */
-input[type="range"].seek {
-  -webkit-appearance: none; appearance: none; height: 4px; border-radius: 9999px; cursor: pointer;
-  --played: var(--text);
-  background:
-    linear-gradient(to right, var(--played) var(--fill, 0%), transparent var(--fill, 0%)),
-    linear-gradient(to right, #3a3a3a var(--tl0, 0%), #5e5e5e var(--tl0, 0%), #5e5e5e var(--tl1, 100%), #3a3a3a var(--tl1, 100%));
+.reveal {
+  opacity: 0;
+  transition: opacity 150ms;
 }
-input[type="range"].seek:hover { --played: var(--green); }
-input[type="range"].seek::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; opacity: 0;
-  box-shadow: rgba(0, 0, 0, 0.5) 0px 2px 4px;
+
+/* ---- Brain: the side buttons and the colour scale show while you point at the brain or the map ---- */
+
+main:has(.brain-area:hover, .map:hover) .brain-tools > *,
+.brain-tools:has(:focus-visible) > * {
+  opacity: 1;
 }
-input[type="range"].seek:hover::-webkit-slider-thumb { opacity: 1; }
-input[type="range"].seek::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
+@media (hover: none) {
+  .brain-tools > .sides {
+    opacity: 1;
+  }
+}
+
+/* A vertical swipe over the brain scrolls the page on touch screens; a sideways one turns the brain. */
+@media (pointer: coarse) {
+  .brain canvas {
+    touch-action: pan-y !important;
+  }
+}
+
+/* ---- Song lists ---- */
+
+.matches:is(:hover, :has(:focus-visible), [data-expanded="true"]) .about-list,
+.match:is(:hover, :has(:focus-visible), [data-active="true"]) .match-actions {
+  opacity: 1;
+}
+.match-actions {
+  pointer-events: none;
+}
+.match:is(:hover, :has(:focus-visible), [data-active="true"]) .match-actions button {
+  pointer-events: auto;
+}
+.match-both {
+  display: none;
+}
+.matches[data-expanded="true"] .match:not(:hover, :has(:focus-visible), [data-active="true"]) .match-both {
+  display: inline;
+}
+/* Long titles make room for the buttons while they show. */
+@media (hover: hover) {
+  .match:is(:hover, :has(:focus-visible), [data-active="true"]) .match-open {
+    padding-right: var(--actions, 8.75rem);
+  }
+}
+@media (hover: hover) and (min-width: 40rem) {
+  .matches[data-mirrored="true"] .match:is(:hover, :has(:focus-visible), [data-active="true"]) .match-open {
+    padding-right: 0;
+    padding-left: var(--actions, 8.75rem);
+  }
+}
+/* On one-screen layouts all ten fit when each song takes a single line. */
+@media (min-width: 68rem) {
+  .matches[data-expanded="true"] .match {
+    padding-block: 0.25rem;
+  }
+  .matches[data-expanded="true"] .match-open {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .matches[data-expanded="true"][data-mirrored="true"] .match-open {
+    flex-direction: row-reverse;
+  }
+  .matches[data-expanded="true"] .match-open > :first-child {
+    flex-shrink: 0;
+    max-width: 75%;
+  }
+  .matches[data-expanded="true"] .match:is(:hover, :has(:focus-visible), [data-active="true"]) .match-open {
+    --actions: 10.5rem;
+    > :first-child {
+      max-width: 100%;
+    }
+    > :last-child {
+      display: none;
+    }
+  }
+  .matches[data-expanded="true"] .match-actions {
+    flex-direction: row;
+    align-items: center;
+    gap: 1rem;
+  }
+  .matches[data-expanded="true"] .match-actions .match-shared {
+    display: none;
+  }
+  .matches[data-expanded="true"][data-mirrored="true"] .match-actions {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+  }
+}
+.match-more {
+  display: none;
+}
+/* Without a pointer to hover with, a "more" button opens the same details below the song. */
+@media (hover: none) {
+  .about-list {
+    opacity: 1;
+  }
+  .match-more {
+    display: grid;
+  }
+  .match-actions {
+    display: none;
+  }
+  .match[data-active="true"] {
+    flex-wrap: wrap;
+  }
+  .match[data-active="true"] .match-actions {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 1.25rem;
+    width: 100%;
+  }
+  .match-actions button {
+    padding-block: 0.75rem;
+  }
+}
+
+/* ---- Response map: one row per network, one cell per second ---- */
+
+.map {
+  --side: 11.5rem; /* names on the left; the same space on the right, where the numbers appear */
+  --gap: 1rem;
+  --row: clamp(16px, 2.45vh, 28px);
+  --rule: 3px; /* space between rows */
+  --head: 3.5rem;
+  position: relative;
+}
+.map-row,
+.map-head {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+  column-gap: var(--gap);
+  align-items: center;
+}
+.map-head {
+  height: var(--head);
+}
+.map-row {
+  height: var(--row);
+  margin-top: var(--rule);
+}
+.map-values {
+  display: grid;
+  grid-template-columns: 2.9rem 3.5rem;
+  column-gap: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.map[data-comparing="true"] .map-values {
+  grid-template-columns: 2.9rem 2.9rem 3.5rem;
+}
+.map[data-active="true"] .map-head .reveal,
+.map[data-comparing="true"] .reveal,
+.map-row[data-active="true"] .reveal,
+.map-row:has(:focus-visible) .reveal {
+  opacity: 1;
+}
+.band {
+  position: relative;
+  height: 100%;
+  background: var(--raised); /* seconds without a prediction */
+}
+.band canvas {
+  position: absolute;
+  image-rendering: pixelated;
+}
+/* --x is the playback position, 0 to 1, written on .map every frame. */
+.playhead,
+.ghost {
+  position: absolute;
+  top: 0;
+  bottom: calc(-1 * var(--rule));
+  width: 2px;
+  margin-left: -1px;
+  pointer-events: none;
+}
+.playhead {
+  left: calc(var(--x, 0) * 100%);
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--ground);
+}
+.ghost {
+  left: calc(var(--hover, 0) * 100%);
+  background: var(--ink-2);
+  opacity: 0.7;
+}
+.map-row:last-child .playhead,
+.map-row:last-child .ghost {
+  bottom: 0;
+}
+/* A real range input lies over the bands, so dragging, arrow keys and screen readers all work. */
+.map-seek {
+  position: absolute;
+  top: calc(var(--head) / 2);
+  bottom: 0;
+  left: calc(var(--side) + var(--gap));
+  right: calc(var(--side) + var(--gap));
+}
+.map-seek input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.map-seek input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 2px;
+  height: 100%;
+}
+.map-seek input::-moz-range-thumb {
+  width: 2px;
+  height: 100%;
+  border: 0;
+}
+.map-seek:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 87.5rem) {
+  .map {
+    --side: 11.25rem;
+  }
+}
+
+/* Narrow screens: each name, and its numbers when they show, go above a full-width band. */
+@media (max-width: 47.99rem) {
+  .map {
+    --row: auto;
+    --rule: 10px;
+    --head: 5.5rem;
+  }
+  .map-head,
+  .map-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .map-head {
+    align-content: end;
+    align-items: end;
+  }
+  .map-head .ruler {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+  .map-row {
+    row-gap: 4px;
+  }
+  .map-row .band {
+    order: 3;
+    grid-column: 1 / -1;
+    height: 18px;
+  }
+  .map-row .playhead,
+  .map-row .ghost {
+    bottom: 0;
+  }
+  .map-row .map-name {
+    position: relative;
+    z-index: 1;
+  }
+  .map-seek {
+    top: calc(var(--head) - 1.25rem);
+    left: 0;
+    right: 0;
+  }
+}
+
+/* ---- About panel ---- */
+
+.about {
+  margin: 0 0 0 auto;
+  width: min(32rem, 100vw);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: var(--raised);
+  color: var(--ink);
+}
+.about::backdrop {
+  background: rgb(12 11 15 / 0.6);
+}

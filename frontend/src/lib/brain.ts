@@ -20,7 +20,7 @@ export function sampleTimeline(tl: Timeline, t: number, out: Float32Array): void
 /**
  * Per-song display range: 2nd..98th percentile of all values in the song's timeline.
  * Clipping outliers keeps the animation readable; it is a display choice only and never
- * feeds back into similarity or the network bars.
+ * feeds back into similarity or the network averages.
  */
 export function displayRange(tl: Timeline, lo = 0.02, hi = 0.98): [number, number] {
   const n = tl.data.length;
@@ -54,7 +54,22 @@ function buildLut(anchors: [number, number, number][], size = 256): Float32Array
 }
 
 export const INFERNO = buildLut(INFERNO_ANCHORS);
-export const INFERNO_CSS = `linear-gradient(90deg, ${INFERNO_ANCHORS.map(([r, g, b]) => `rgb(${r},${g},${b})`).join(", ")})`;
+
+/** sRGB channel (0..1) to linear light, which is what three.js expects in vertex colours. */
+export const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+
+/** The same colormap for the 3D view, so the brain and the response map show the same colours. */
+export const INFERNO_LINEAR = INFERNO.map(toLinear);
+
+/** CSS colour of one value on the display range [lo, hi]. */
+export function infernoCss(v: number, lo: number, hi: number): string {
+  const n = INFERNO.length / 3;
+  const k = Math.min(n - 1, Math.max(0, Math.round(((v - lo) / (hi - lo)) * (n - 1)))) * 3;
+  return `rgb(${[0, 1, 2].map((c) => Math.round(INFERNO[k + c] * 255)).join(" ")})`;
+}
+
+export const infernoGradient = (towards: "right" | "top") =>
+  `linear-gradient(to ${towards}, ${INFERNO_ANCHORS.map(([r, g, b]) => `rgb(${r},${g},${b})`).join(", ")})`;
 
 /** Map parcel values to RGB per parcel (into `out` [P*3]) using range [lo, hi] and the LUT. */
 export function colorParcels(values: Float32Array, lo: number, hi: number, out: Float32Array, lut = INFERNO): void {
@@ -76,4 +91,14 @@ export function networkMeans(values: Float32Array, netParcels: number[][]): numb
     for (const p of ps) s += values[p];
     return ps.length ? s / ps.length : 0;
   });
+}
+
+/** Mean of each network for every second: rows[j][i] is network j during second i of the timeline. */
+export function networkRows(tl: Timeline, netParcels: number[][]): Float32Array[] {
+  const rows = netParcels.map(() => new Float32Array(tl.T));
+  for (let i = 0; i < tl.T; i++) {
+    const means = networkMeans(tl.data.subarray(i * tl.P, (i + 1) * tl.P), netParcels);
+    for (let j = 0; j < rows.length; j++) rows[j][i] = means[j];
+  }
+  return rows;
 }

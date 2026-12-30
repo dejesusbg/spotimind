@@ -1,40 +1,32 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import AudioPlayer from "@/components/AudioPlayer";
-import type { ViewPreset } from "@/components/BrainViewer";
-import Cover, { useCoverColor } from "@/components/Cover";
-import NetworkBars from "@/components/NetworkBars";
-import Neighbors from "@/components/Neighbors";
-import SongList from "@/components/SongList";
+import AboutPanel from "@/components/AboutPanel";
+import type { View, ViewPreset } from "@/components/BrainViewer";
+import ResponseMap from "@/components/ResponseMap";
+import SongMatches, { type Side } from "@/components/SongMatches";
+import SongSearch from "@/components/SongSearch";
+import WhyPanel, { type Explanation } from "@/components/WhyPanel";
 import {
   type Compare, type Mesh, type Meta, type NetworksDoc, type Song, type SongDetail, type Timeline,
-  API_BASE, api, formatTime,
+  API_BASE, api, formatSigned,
 } from "@/lib/api";
-import { INFERNO_CSS, displayRange, networkMeans, sampleTimeline } from "@/lib/brain";
+import { infernoGradient, displayRange } from "@/lib/brain";
 
-const BrainViewer = dynamic(() => import("@/components/BrainViewer"), {
-  ssr: false,
-  loading: () => <div className="grid h-full place-items-center text-sm text-muted">Loading 3D view…</div>,
-});
+const BrainViewer = dynamic(() => import("@/components/BrainViewer"), { ssr: false });
 
-const MAIN_COLOR = "#ffffff";
-const COMPARE_COLOR = "#539df5"; // DESIGN.md "announcement blue", used only for the comparison series
+const VIEWS: ViewPreset[] = ["left", "right", "top", "back"];
+const NO_SONGS = new Set<string>();
 
-function Logo() {
-  return (
-    <div className="flex items-center gap-2">
-      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden>
-        <circle cx="16" cy="16" r="16" fill="#1ed760" />
-        <path d="M8 18c2.5-5 5-5 7.5 0s5 5 8.5-2" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" />
-        <circle cx="11" cy="11" r="1.6" fill="#000" /><circle cx="21" cy="11" r="1.6" fill="#000" />
-      </svg>
-      <span className="text-xl font-bold tracking-tight">Spotimind</span>
-    </div>
-  );
-}
+type Loaded = { id: string; detail: SongDetail; timeline: Timeline; compare: Compare };
+type Other = { id: string; detail: SongDetail; timeline: Timeline };
+
+const Wordmark = () => <Image src="/wordmark.svg" alt="Spotimind" width={2973} height={780} loading="eager" className="h-9 w-auto shrink-0" />;
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function Home() {
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -44,16 +36,22 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<SongDetail | null>(null);
-  const [timeline, setTimeline] = useState<Timeline | null>(null);
-  const [compare, setCompare] = useState<Compare | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [compareId, setCompareId] = useState<string | null>(null);
-  const [compareDetail, setCompareDetail] = useState<SongDetail | null>(null);
-  const [view, setView] = useState<ViewPreset>("left");
-  const [live, setLive] = useState<number[] | null>(null);
+  const [loadedOther, setLoadedOther] = useState<Other | null>(null);
+  const [explanation, setExplanation] = useState<Explanation | null>(null);
+
+  const [view, setView] = useState<View>({ side: "left", turn: 0 });
+  const [pinned, setPinned] = useState<number | null>(null);
+  const [peeked, setPeeked] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const mainRef = useRef<HTMLElement | null>(null);
-  const coverColor = useCoverColor(selectedId);
+  const mapRef = useRef<HTMLElement | null>(null);
+  const aboutRef = useRef<HTMLDialogElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [audioDuration, setAudioDuration] = useState<number | null>(null);
+  const explainRequest = useRef(0);
 
   useEffect(() => {
     Promise.all([api.meta(), api.songs(), api.networks()])
@@ -63,29 +61,31 @@ export default function Home() {
         setNetworks(n);
         if (s.length) setSelectedId(s[0].id);
       })
-      .catch((e) => setError(`Could not reach the backend at ${API_BASE}: ${e.message}`));
-    api.mesh().then(setMesh).catch((e) => setError(`Mesh failed to load: ${e.message}`));
+      .catch((e) => setError(`Could not reach the backend at ${API_BASE}: ${message(e)}`));
+    api.mesh().then(setMesh).catch((e) => setError((earlier) => earlier ?? `The brain failed to load: ${message(e)}`));
   }, []);
 
   const select = useCallback((id: string) => {
+    if (id === selectedId) return;
     setSelectedId(id);
     setCompareId(null);
-    setTimeline(null);
-    setLive(null);
-    mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
+    setExplanation(null);
+    setPlaying(false); // the audio element is replaced along with the song
+    setAudioDuration(null);
+    explainRequest.current++;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) return;
     let cancelled = false;
     Promise.all([api.song(selectedId), api.timeline(selectedId), api.compare(selectedId, 10)])
-      .then(([d, tl, c]) => {
+      .then(([detail, timeline, compare]) => {
         if (cancelled) return;
-        setDetail(d);
-        setTimeline(tl);
-        setCompare(c);
+        setLoaded({ id: selectedId, detail, timeline, compare });
+        setError(null);
       })
-      .catch((e) => !cancelled && setError(e.message));
+      .catch((e) => !cancelled && setError(message(e)));
     return () => {
       cancelled = true;
     };
@@ -93,174 +93,187 @@ export default function Home() {
 
   useEffect(() => {
     if (!compareId) return;
-    api.song(compareId).then(setCompareDetail).catch((e) => setError(e.message));
+    let cancelled = false;
+    Promise.all([api.song(compareId), api.timeline(compareId)])
+      .then(([detail, timeline]) => !cancelled && setLoadedOther({ id: compareId, detail, timeline }))
+      .catch((e) => !cancelled && setError(message(e)));
+    return () => {
+      cancelled = true;
+    };
   }, [compareId]);
 
+  const song = songs.find((s) => s.id === selectedId) ?? null;
+  // Ignore data that belongs to the previous song while the new one loads.
+  const current = loaded && loaded.id === selectedId ? loaded : null;
+  const other = loadedOther && loadedOther.id === compareId ? loadedOther : null;
+  const duration = audioDuration ?? song?.duration_s ?? 1;
+
+  const timeline = current?.timeline ?? null;
   const range = useMemo<[number, number]>(() => (timeline ? displayRange(timeline) : [0, 1]), [timeline]);
   const netParcels = useMemo(() => networks?.networks.map((n) => n.parcels) ?? [], [networks]);
+  const shared = useMemo(() => (current ? new Set(current.compare.overlap.shared_ids) : NO_SONGS), [current]);
+  const focus = peeked ?? pinned;
 
-  // Live per-network values at the current playback time (~8 Hz; the 3D view runs at full frame rate).
+  const toggle = useCallback(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) void el.play().catch((e) => setError(`Could not play this song: ${message(e)}`));
+    else el.pause();
+  }, []);
+  const seek = useCallback((t: number) => {
+    if (audioRef.current) audioRef.current.currentTime = Math.min(duration, Math.max(0, t));
+  }, [duration]);
+  const closeExplanation = useCallback(() => {
+    explainRequest.current++;
+    if (!explanation) return;
+    const { side, otherId } = explanation;
+    setExplanation(null);
+    // Back to the button it was opened from, once its list is on the page again.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-why="${CSS.escape(`${side}:${otherId}`)}"]`)?.focus());
+  }, [explanation]);
+
+  // Space plays and pauses, the left and right arrows jump 10 s and Escape closes the explanation,
+  // except where a key already means something else.
   useEffect(() => {
-    if (!timeline || !netParcels.length) return;
-    const buf = new Float32Array(timeline.P);
-    const id = window.setInterval(() => {
-      const t = audioRef.current?.currentTime ?? 0;
-      sampleTimeline(timeline, t, buf);
-      setLive(networkMeans(buf, netParcels));
-    }, 125);
-    return () => window.clearInterval(id);
-  }, [timeline, netParcels]);
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || el?.closest("dialog, input:not([type=range])")) return;
+      if (e.key === "Escape") closeExplanation();
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") seek((audioRef.current?.currentTime ?? 0) + (e.key === "ArrowLeft" ? -10 : 10));
+      else if (e.code === "Space" && !el?.closest("button")) {
+        e.preventDefault();
+        if (!e.repeat) toggle();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggle, seek, closeExplanation]);
 
-  const song = songs.find((s) => s.id === selectedId) ?? null;
-  const comparing = compareDetail && compareDetail.id === compareId ? compareDetail : null;
+  const compareWith = (id: string | null) => {
+    setCompareId(id);
+    // On a phone the lists are far below the map, which is where the comparison shows.
+    if (id) mapRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+
+  const explain = async (otherId: string, side: Side) => {
+    if (!selectedId) return;
+    const request = ++explainRequest.current;
+    const finish = (e: Partial<Explanation>) => {
+      if (request === explainRequest.current) setExplanation({ otherId, side, loading: false, ...e });
+    };
+    setExplanation({ otherId, side, loading: true });
+    try {
+      finish({ result: await api.explain(selectedId, otherId) });
+    } catch (e) {
+      finish({ error: message(e) });
+    }
+  };
 
   if (error && !meta) {
     return (
-      <main className="grid min-h-screen place-items-center p-8">
-        <div className="max-w-lg rounded-lg bg-surface p-6 text-sm shadow-[var(--shadow-heavy)]">
-          <p className="mb-2 font-bold text-negative">Backend unavailable</p>
-          <p className="text-soft">{error}</p>
-          <p className="mt-3 text-muted">Start it with <code className="text-white">cd backend && uv run uvicorn app.main:app --port 8000</code>.</p>
-        </div>
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center p-6 text-body text-ink-2">
+        <div><Wordmark /></div>
+        <h1 className="mt-10 font-serif text-title text-ink">Backend unavailable</h1>
+        <p className="mt-2">{error}</p>
+        <p className="mt-4">Start it from the spotimind folder, then reload this page:</p>
+        <pre className="mt-2 overflow-x-auto rounded bg-raised p-3 text-small text-ink">cd backend && uv run uvicorn app.main:app --port 8000</pre>
       </main>
     );
   }
 
+  const lists = {
+    shared, expanded, onExpand: setExpanded, onSelect: select, compareId, onCompare: compareWith,
+    explainAvailable: !!meta?.explain_available, explainingId: explanation?.otherId ?? null, 
+    onExplain: (id: string, side: Side) => (explanation?.otherId === id ? closeExplanation() : explain(id, side)),
+  };
+  const explained = explanation && current?.compare[explanation.side === "feels" ? "brain" : "audio"].find((n) => n.id === explanation.otherId);
+  const overlap = current?.compare.overlap.shared ?? 0;
+
   return (
-    <div className="flex h-screen flex-col gap-2 bg-black p-2">
-      <div className="flex min-h-0 flex-1 gap-2">
-        {/* Sidebar: logo + library */}
-        <aside className="hidden w-[320px] shrink-0 flex-col gap-2 lg:flex">
-          <div className="rounded-lg bg-bg px-5 py-4">
-            <Logo />
-            <p className="mt-2 text-xs leading-snug text-muted">Songs matched by predicted brain response, not by tags.</p>
-          </div>
-          <div className="min-h-0 flex-1 rounded-lg bg-bg p-2">
-            <SongList songs={songs} selectedId={selectedId} onSelect={select} />
-          </div>
-        </aside>
+    <div className="mx-auto flex max-w-[120rem] flex-col px-5 pb-10 desk:h-dvh desk:min-h-[43rem] desk:px-10 desk:pb-8">
+      <header className="relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 pt-3 desk:h-20 desk:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] desk:pt-0">
+        <div className="flex items-center gap-4">
+          <Wordmark />
+          {meta?.mock && <span className="shrink-0 rounded-sm bg-hot px-2 py-0.5 font-semibold text-ground">Mock data</span>}
+        </div>
+        <div className="max-w-[44vw] text-center max-desk:order-3 max-desk:col-span-2 max-desk:max-w-none max-desk:pt-6">
+          {song && (
+            <h1 className="text-balance text-ink-2">
+              <span className="mr-2 font-serif text-title text-ink">{song.title}</span> {song.artist ?? "Unknown artist"}
+            </h1>
+          )}
+          {expanded && current && (
+            <p className="inset-x-0 text-ink-2 desk:absolute desk:top-[3.75rem]">{overlap} of {current.compare.k} songs {overlap === 1 ? "is" : "are"} in both lists</p>
+          )}
+          {error && <p role="alert" className="text-hot">{error}</p>}
+        </div>
+        <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-6">
+          <SongSearch songs={songs} selectedId={selectedId} onSelect={select} />
+          <button type="button" onClick={() => aboutRef.current?.showModal()} title="About and limits" className="shrink-0 py-2 text-ink-2 hover:text-ink">About</button>
+        </div>
+      </header>
 
-        {/* Main view */}
-        <main ref={mainRef} className="relative min-w-0 flex-1 overflow-y-auto rounded-lg bg-bg">
-          {/* Header tinted by the cover art: "album art provides the colour" */}
-          <header
-            className="px-6 pb-6 pt-5 transition-[background] duration-700"
-            style={{ background: `linear-gradient(180deg, ${coverColor ?? "#2a2a2a"} 0%, #121212 100%)` }}
+      <main className={`grid min-h-0 flex-1 gap-x-10 gap-y-10 sm:grid-cols-2 desk:grid-rows-[minmax(0,1fr)_auto] desk:gap-y-0 ${explanation
+        ? "desk:grid-cols-[clamp(16rem,22vw,24rem)_minmax(0,1fr)_clamp(20rem,27vw,28rem)]"
+        : "desk:grid-cols-[clamp(16rem,22vw,24rem)_minmax(0,1fr)_clamp(16rem,22vw,24rem)]"}`}>
+        {/* The brain may reach a little into the empty top of the map's first line. */}
+        <section aria-label="Brain" className="brain-area relative flex min-h-0 min-w-0 flex-col sm:col-span-2 desk:col-span-1 desk:col-start-2 desk:row-start-1 desk:-mb-7">
+          <div
+            role="img"
+            aria-label="3D brain coloured by predicted response at this moment. Drag to turn it."
+            className="brain h-[min(72vw,26rem)] min-h-0 cursor-grab active:cursor-grabbing desk:h-auto desk:flex-1"
           >
-            <div className="mb-6 flex items-center justify-between gap-3">
-              <div className="lg:hidden"><Logo /></div>
-              <div className="ml-auto flex items-center gap-2">
-                {meta?.mock && (
-                  <span className="rounded-full bg-warning px-3 py-1 text-[11px] font-bold uppercase tracking-[1.4px] text-black">Mock data</span>
-                )}
-                {meta && (
-                  <span className="rounded-full bg-black/40 px-3 py-1 text-[11px] text-soft">
-                    {meta.n_songs} songs · TRIBE v2 · {meta.parcellation.split("_")[0]}
-                  </span>
-                )}
-              </div>
-            </div>
-            {song && (
-              <div className="flex items-end gap-6">
-                <Cover id={song.id} title={song.title} size={176} shadow className="hidden sm:block" />
-                <div className="min-w-0 pb-1">
-                  <p className="text-xs font-semibold text-soft">Now exploring</p>
-                  <h1 className="mt-1 truncate text-4xl font-bold leading-tight sm:text-5xl">{song.title}</h1>
-                  <p className="mt-3 text-sm text-soft">
-                    <span className="font-bold text-white">{song.artist ?? "Unknown artist"}</span>
-                    <span className="mx-1.5">•</span>{formatTime(song.duration_s)}
-                    <span className="mx-1.5">•</span>brain timeline {formatTime(song.timeline_start_s)}–{formatTime(song.timeline_start_s + song.processed_duration_s)}
-                  </p>
-                </div>
-              </div>
+            {mesh && (
+              <BrainViewer mesh={mesh} timeline={timeline} range={range} audioRef={audioRef} view={view}
+                focus={focus === null ? null : (netParcels[focus] ?? null)} />
             )}
-          </header>
-
-          <div className="space-y-8 px-6 pb-10">
-            <section className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-              <div className="relative h-[440px] overflow-hidden rounded-lg bg-surface shadow-[var(--shadow-card)]">
-                {mesh ? (
-                  <BrainViewer mesh={mesh} timeline={timeline} range={range} audioRef={audioRef} view={view} />
-                ) : (
-                  <div className="grid h-full place-items-center text-sm text-muted">Loading cortex mesh…</div>
-                )}
-                <div className="pointer-events-none absolute left-4 top-4">
-                  <p className="text-sm font-bold">Predicted brain response</p>
-                  <p className="text-xs text-muted">Average listener · drag to orbit</p>
-                </div>
-                <div className="absolute right-4 top-4 flex gap-1.5">
-                  {(["left", "right", "top", "back"] as ViewPreset[]).map((v) => (
-                    <button key={v} onClick={() => setView(v)}
-                      className={`rounded-full px-3 py-1 text-xs font-bold capitalize transition ${view === v ? "bg-white text-black" : "bg-surface-2/90 text-white hover:bg-card"}`}>
-                      {v}
-                    </button>
-                  ))}
-                </div>
-                <div className="pointer-events-none absolute bottom-4 left-4 right-4 flex items-center gap-2 text-[11px] text-muted">
-                  <span className="tabular-nums">{range[0].toFixed(2)}</span>
-                  <div className="h-1 flex-1 rounded-full" style={{ background: INFERNO_CSS }} />
-                  <span className="tabular-nums">{range[1].toFixed(2)}</span>
-                  <span className="hidden md:inline">· colours clipped to this song’s 2nd–98th percentile</span>
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-surface p-5 shadow-[var(--shadow-card)]">
-                <div className="mb-4 flex items-baseline justify-between gap-2">
-                  <h2 className="text-lg font-bold">Brain networks</h2>
-                  <span className="flex items-center gap-1.5 text-[11px] text-muted">
-                    bar = whole-song average <span className="ml-1 inline-block h-3 w-0.5 rounded bg-green" /> now
-                  </span>
-                </div>
-                {meta && detail && (
-                  <NetworkBars
-                    networks={meta.networks}
-                    range={meta.network_range}
-                    live={live}
-                    series={[
-                      { label: detail.title, values: detail.networks, color: MAIN_COLOR },
-                      ...(comparing ? [{ label: comparing.title, values: comparing.networks, color: COMPARE_COLOR }] : []),
-                    ]}
-                  />
-                )}
-                <p className="mt-5 text-xs leading-relaxed text-muted">
-                  Each bar is a plain average of the model’s prediction over that network’s regions (Schaefer-400 regions grouped
-                  into Yeo’s 7 networks, plus auditory cortex on its own). One shared scale across all songs. Hover a network
-                  for what it does; press <span className="font-bold text-white">Compare</span> on a neighbor to overlay it.
-                </p>
-              </div>
-            </section>
-
-            <section>
-              {selectedId && (
-                <Neighbors songId={selectedId} compare={compare} explainAvailable={!!meta?.explain_available}
-                  compareId={compareId} onSelect={select} onCompare={setCompareId} />
-              )}
-            </section>
-
-            <footer className="border-t border-white/10 pt-6 text-xs leading-relaxed text-muted">
-              <p className="mb-1 font-bold text-soft">Honest limits</p>
-              <p className="max-w-4xl">
-                These are predictions for an <em>average</em> brain from Meta’s TRIBE v2, which was trained on fMRI recorded while
-                people watched movies and listened to audiobooks, not music. Readings are about one per second and smeared by a few
-                seconds, so trust the shape over seconds, not beats. In our checks, music raises auditory cortex but also visual
-                areas, likely a habit learned from movies. Brain-space similarity is a proxy for “feels alike”, not a measure of
-                anyone’s taste. TRIBE v2 is licensed CC BY-NC 4.0; Spotimind is a non-commercial portfolio demo.
-              </p>
-              {meta && (
-                <p className="mt-2 text-muted/70">
-                  {meta.n_songs} songs · {meta.parcellation} on {meta.mesh_space} · first {meta.trim_start_s}s / last {meta.trim_end_s}s trimmed
-                  {meta.window_mode ? " · 90 s window" : ` · capped at ${meta.max_seconds / 60} min`}
-                </p>
-              )}
-            </footer>
           </div>
-        </main>
-      </div>
+          <div className="brain-tools flex items-end justify-center text-ink-2 desk:pointer-events-none desk:absolute desk:-inset-x-8 desk:bottom-10 desk:justify-between">
+            <div role="group" aria-label="Side of the brain" className="sides reveal pointer-events-auto flex desk:flex-col desk:items-start">
+              {VIEWS.map((v) => (
+                <button key={v} type="button" onClick={() => setView({ side: v, turn: view.turn + 1 })} aria-pressed={view.side === v}
+                  className={`px-2 py-1.5 capitalize desk:px-0 desk:py-0.5 hover:text-ink ${view.side === v ? "text-ink" : ""}`}>
+                  {v}
+                </button>
+              ))}
+            </div>
+            <div className="reveal hidden flex-col items-end gap-1 tabular-nums desk:flex" title="Predicted response. Colours are clipped to this song’s 2nd–98th percentile">
+              <span>{timeline ? formatSigned(range[1], 2) : ""}</span>
+              <span aria-hidden className="h-14 w-2" style={{ background: infernoGradient("top") }} />
+              <span>{timeline ? formatSigned(range[0], 2) : ""}</span>
+            </div>
+          </div>
+        </section>
 
-      {/* Now-playing bar */}
-      <div className="shrink-0 bg-black">
-        {song ? <AudioPlayer key={song.id} song={song} audioRef={audioRef} /> : <div className="h-[72px]" />}
-      </div>
+        <section ref={mapRef} aria-label="Response over the song" className="relative min-w-0 sm:col-span-2 desk:col-span-3 desk:row-start-2">
+          {song && meta && (
+            <ResponseMap song={song} duration={duration} audioRef={audioRef} playing={playing} onToggle={toggle} onSeek={seek}
+              networks={meta.networks} netParcels={netParcels} detail={current?.detail ?? null} timeline={timeline}
+              other={other} onStopComparing={() => setCompareId(null)} range={range}
+              active={focus} pinned={pinned} onPin={setPinned} onPeek={setPeeked} />
+          )}
+        </section>
+
+        <div className="flex min-h-0 min-w-0 flex-col desk:col-start-1 desk:row-start-1 desk:pt-4">
+          <SongMatches key={selectedId} side="feels" items={current?.compare.brain ?? null} {...lists} />
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-col desk:col-start-3 desk:row-start-1 desk:pt-4">
+          {explanation && explained && song ? (
+            <WhyPanel key={explanation.otherId} explanation={explanation} title={song.title} otherTitle={explained.title}
+              onRetry={() => explain(explanation.otherId, explanation.side)} onClose={closeExplanation} />
+          ) : (
+            <SongMatches key={selectedId} side="sounds" items={current?.compare.audio ?? null} {...lists} />
+          )}
+        </div>
+      </main>
+
+      {/* The 3D view, the map and the clock all read this element's currentTime. */}
+      {song && (
+        <audio key={song.id} ref={audioRef} src={api.audioUrl(song.id)} preload="metadata"
+          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+          onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setAudioDuration(e.currentTarget.duration)} />
+      )}
+      {meta && <AboutPanel dialogRef={aboutRef} meta={meta} song={song} range={timeline ? range : null} compare={current?.compare ?? null} shaded={!!mesh?.shade} />}
     </div>
   );
 }
