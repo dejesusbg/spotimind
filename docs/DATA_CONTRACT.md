@@ -97,7 +97,7 @@ Per-song normalization (min-max or z-scoring each song's own timeline) was rejec
 }
 ```
 
-Networks, in this order: `auditory`, `visual`, `somatomotor`, `dorsal_attention`, `ventral_attention`, `limbic`, `control`, `default`. Each parcel belongs to exactly one network. A parcel is reassigned from SomMot to `auditory` when at least 30% of its vertices fall in the Destrieux auditory regions (`G_temp_sup-G_T_transv`, `S_temporal_transverse`, `G_temp_sup-Plan_tempo`, `G_temp_sup-Lateral`). There is no language network: Yeo-7 has none and the spec says drop rather than fake. A per-network value is always the plain mean of its parcels' values.
+Networks, in this order: `auditory`, `visual`, `somatomotor`, `dorsal_attention`, `ventral_attention`, `limbic`, `control`, `default`. Each parcel belongs to exactly one network. A parcel is reassigned from SomMot to `auditory` when at least 30% of its vertices fall in the Destrieux auditory regions (`G_temp_sup-G_T_transv`, `S_temporal_transverse`, `G_temp_sup-Plan_tempo`, `G_temp_sup-Lateral`). The 8 parcels that pass are stored in `scripts/atlas.py` and in the notebook, because the site that hosts Destrieux now blocks scripts. There is no language network: Yeo-7 has none and the spec says drop rather than fake. A per-network value is always the plain mean of its parcels' values.
 
 ### `meta.json`
 

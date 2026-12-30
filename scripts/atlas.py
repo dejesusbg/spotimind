@@ -21,6 +21,10 @@ VERTICES_PER_HEMI = {"fsaverage5": N_PER_HEMI, "fsaverage6": 40962}
 N_PARCELS = 400
 AUDITORY_MIN_FRACTION = 0.30
 AUD_DESTRIEUX = ["G_temp_sup-G_T_transv", "S_temporal_transverse", "G_temp_sup-Plan_tempo", "G_temp_sup-Lateral"]
+# The auditory parcels: SomMot ones with at least 30% of their vertices in the Destrieux labels above. The list never changes,
+# and nitrc.org, which hosts the Destrieux atlas, now blocks scripts, so the result is stored here instead of downloaded.
+AUDITORY_PARCELS = (31, 32, 36, 230, 231, 232, 236, 237)
+KEPT_ELSEWHERE = {"ventral_attention": 1, "limbic": 1, "default": 5}  # parcels of other networks that pass the same rule and stay there
 YEO = {
     "Vis": "visual",
     "SomMot": "somatomotor",
@@ -68,24 +72,13 @@ def load_schaefer(cache_dir: Path, space: str = "fsaverage5") -> tuple[np.ndarra
 
 
 def build_networks(vert_parcel: np.ndarray, parcel_names: list[str]) -> dict:
-    """networks.json content: Yeo-7 from Schaefer names plus the Destrieux auditory carve-out."""
-    from nilearn import datasets
-
-    des = datasets.fetch_atlas_surf_destrieux()
-    dlabels = [l.decode() if isinstance(l, bytes) else str(l) for l in des["labels"]]
-    dmap = np.concatenate([des["map_left"], des["map_right"]]).astype(int)
-    aud_vert = np.isin(dmap, [dlabels.index(n) for n in AUD_DESTRIEUX])
-
+    """networks.json content: Yeo-7 from Schaefer names plus the auditory carve-out."""
     parcel_net = [YEO[n.split("_")[2]] for n in parcel_names]
-    kept_elsewhere: dict[str, int] = {}
-    for p in range(N_PARCELS):
-        if aud_vert[vert_parcel == p].mean() >= AUDITORY_MIN_FRACTION:
-            if parcel_net[p] == "somatomotor":
-                parcel_net[p] = "auditory"
-            else:
-                kept_elsewhere[parcel_net[p]] = kept_elsewhere.get(parcel_net[p], 0) + 1
+    for p in AUDITORY_PARCELS:
+        assert parcel_net[p] == "somatomotor", "parcel order changed"
+        parcel_net[p] = "auditory"
     counts = np.bincount(vert_parcel[vert_parcel >= 0], minlength=N_PARCELS)
-    return networks_doc(parcel_names, parcel_net, counts, kept_elsewhere)
+    return networks_doc(parcel_names, parcel_net, counts, KEPT_ELSEWHERE)
 
 
 def networks_doc(parcel_names, parcel_net, counts, kept_elsewhere, mock=False) -> dict:
