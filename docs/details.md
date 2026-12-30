@@ -14,7 +14,7 @@
 
 - **Colab** notebooks for the GPU part: TRIBE v2, nilearn, nibabel.
 - **FastAPI** backend that loads everything into memory: neighbors, a binary timeline endpoint, audio streaming with seeking, embedded cover art, and Gemini via the Google GenAI SDK. 25 pytest tests run against generated mock data.
-- **Next.js 16** with **react-three-fiber**: the cortex recolors every frame from typed arrays, with no allocations in the render loop. The look is inspired by Spotify's dark player.
+- **Next.js 16** with **react-three-fiber**: the cortex recolors every frame from typed arrays, with no allocations in the render loop. Its shape is finer than the predictions (fsaverage6, partly inflated), but each of the 400 regions has one colour. The brain and the response map under it, which is also the seek bar, share one colour scale.
 
 ```
 notebooks/   00_phase0_feasibility (what TRIBE actually outputs, speed, sanity checks), 01_embed_catalog

@@ -8,7 +8,7 @@
 <p align="center"><b>Find songs that feel alike.</b><br>Matched by how a brain would respond to them, not by tempo or genre.</p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="640" alt="Spotimind playing Laufey’s How I Get. A 3D brain shows the predicted response, next to bars for each brain network.">
+  <img src="docs/screenshot.png" width="640" alt="Spotimind with Laufey’s How I Get at 1:55. A large 3D brain, coloured by predicted response, sits between two lists: songs that feel alike and songs that sound alike. Under it, a map shows how 8 brain networks respond over the whole song.">
 </p>
 
 
@@ -18,9 +18,9 @@ your laptop, with your own music.
 ## What you can do
 
 - Press play and watch the brain light up with the song, second by second.
-- See how much each of 8 brain networks responds, on average and right now.
-- Get two lists of similar songs, side by side: the ones with the most similar brain response, and the ones that simply sound alike.
-- Put another song's networks on top of the one you're playing.
+- See the whole song as a map of 8 brain networks, second by second. Click anywhere on it to jump there.
+- Get two lists of similar songs, one on each side of the brain: the ones that feel alike (the most similar brain response), and the ones that simply sound alike.
+- Compare two songs: their brain responses, one under the other.
 - Ask why two songs match. Gemini explains it using only the computed numbers.
 
 ## Why
@@ -45,7 +45,7 @@ I ran it on 101 of my own songs: 38 minutes on a free T4, no failures.
 - **The raw audio keeps recommending the same artist.** A song's single closest audio match is by the same artist half the time (50%). In the brain view that drops to 10%.
 
 <p align="center">
-  <img src="docs/neighbors.png" width="640" alt="Two lists of similar songs side by side, by brain response and by sound, with an explanation of why How I Get and traitor match.">
+  <img src="docs/neighbors.png" width="640" alt="Spotimind comparing How I Get with Olivia Rodrigo’s traitor. The map shows both songs’ brain responses, one under the other, and a panel on the right explains why they might match.">
 </p>
 
 ## Get Spotimind
