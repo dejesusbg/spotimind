@@ -1,6 +1,6 @@
 """Generate a synthetic data/ + audio/ pair with exactly the schema of docs/DATA_CONTRACT.md.
 
-Uses the real fsaverage5 mesh + Schaefer/Yeo networks when nilearn and the network are
+Uses the real cortex mesh + Schaefer/Yeo networks when nilearn and the network are
 available, otherwise a two-sphere mesh with fake parcels. Audio is short generated WAV.
 
     uv run --with numpy --with nilearn --with nibabel scripts/make_mock_data.py            # -> mock/data, mock/audio
@@ -101,12 +101,10 @@ def build_mesh_and_networks(rng, mesh_dir: Path, use_real: bool, cache: Path):
     if use_real:
         try:
             from atlas import build_networks, load_schaefer
-            from export_mesh import load_inflated
+            from export_mesh import write_cortex
 
-            positions, faces = load_inflated()
-            vert_parcel, names = load_schaefer(cache)
-            networks = build_networks(vert_parcel, names)
-            write_mesh(mesh_dir, positions, faces, vert_parcel, "fsaverage5", "inflated", N_PARCELS)
+            networks = build_networks(*load_schaefer(cache))
+            write_cortex(mesh_dir, cache)
             return networks, "fsaverage5", "Schaefer2018_400Parcels_7Networks_order"
         except Exception as e:  # offline or nilearn missing
             print(f"real mesh unavailable ({e!r}); falling back to sphere")

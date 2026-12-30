@@ -14,9 +14,10 @@ import numpy as np
 SCHAEFER = "Schaefer2018_400Parcels_7Networks_order"
 SCHAEFER_BASE = (
     "https://raw.githubusercontent.com/ThomasYeoLab/CBIG/master/stable_projects/brain_parcellation/"
-    "Schaefer2018_LocalGlobal/Parcellations/FreeSurfer5.3/fsaverage5/label"
+    "Schaefer2018_LocalGlobal/Parcellations/FreeSurfer5.3/{space}/label"
 )
-N_PER_HEMI = 10242
+N_PER_HEMI = 10242  # fsaverage5, the space TRIBE v2 predicts in
+VERTICES_PER_HEMI = {"fsaverage5": N_PER_HEMI, "fsaverage6": 40962}
 N_PARCELS = 400
 AUDITORY_MIN_FRACTION = 0.30
 AUD_DESTRIEUX = ["G_temp_sup-G_T_transv", "S_temporal_transverse", "G_temp_sup-Plan_tempo", "G_temp_sup-Lateral"]
@@ -45,19 +46,22 @@ NET_INFO = {
 }
 
 
-def load_schaefer(cache_dir: Path) -> tuple[np.ndarray, list[str]]:
-    """Per-vertex parcel index [20484] (-1 = medial wall) and the 400 parcel names."""
+def load_schaefer(cache_dir: Path, space: str = "fsaverage5") -> tuple[np.ndarray, list[str]]:
+    """Per-vertex parcel index (left then right hemisphere, -1 = medial wall) and the 400 parcel names.
+
+    CBIG publishes the same 400 parcels, in the same order, for every fsaverage resolution.
+    """
     import nibabel as nib
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     vert_parcel, names_all = [], []
     for hemi, offset in (("lh", 0), ("rh", 200)):
-        path = cache_dir / f"{hemi}.{SCHAEFER}.annot"
+        path = cache_dir / (f"{hemi}.{SCHAEFER}.annot" if space == "fsaverage5" else f"{hemi}.{space}.{SCHAEFER}.annot")
         if not path.exists():
-            urllib.request.urlretrieve(f"{SCHAEFER_BASE}/{hemi}.{SCHAEFER}.annot", path)
+            urllib.request.urlretrieve(f"{SCHAEFER_BASE.format(space=space)}/{hemi}.{SCHAEFER}.annot", path)
         labels, _, names = nib.freesurfer.read_annot(str(path))
         names = [n.decode() if isinstance(n, bytes) else n for n in names]
-        assert labels.shape[0] == N_PER_HEMI and len(names) == 201
+        assert labels.shape[0] == VERTICES_PER_HEMI[space] and len(names) == 201
         vert_parcel.append(np.where(labels > 0, labels - 1 + offset, -1))
         names_all += names[1:]
     return np.concatenate(vert_parcel).astype(np.int16), names_all

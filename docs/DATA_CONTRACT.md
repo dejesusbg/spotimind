@@ -122,25 +122,31 @@ Networks, in this order: `auditory`, `visual`, `somatomotor`, `dorsal_attention`
 
 ### `mesh/cortex.json` + `mesh/cortex.bin`
 
-Static mesh exported once by `scripts/export_mesh.py` (nilearn fsaverage5 **inflated** surface, both hemispheres, the right one shifted along +x so they don't overlap; coordinates in mm).
+Static mesh exported once by `scripts/export_mesh.py`: the folded cortex of fsaverage6 (nilearn), 30% of the way to its inflated version so the regions inside the folds can be seen. Both hemispheres, 8 mm apart along x; coordinates in mm.
+
+It is finer than the fsaverage5 surface TRIBE v2 predicts on, but it carries no finer data: a colour is always one value per Schaefer region, and the region order is the same in both. Triangles that crossed a border between regions are cut along it, so every triangle belongs to one region and the vertices on a border are stored once per region.
 
 `cortex.json`:
 
 ```json
 {
-  "space": "fsaverage5", "surface": "inflated",
-  "n_vertices": 20484, "n_faces": 40960,
-  "hemispheres": { "left": {"vertex_start": 0, "vertex_count": 10242}, "right": {"vertex_start": 10242, "vertex_count": 10242} },
+  "space": "fsaverage6", "surface": "pial, 30% inflated",
+  "n_vertices": 128432, "n_faces": 209552,
+  "hemispheres": { "left": {"vertex_start": 0, "vertex_count": 64310}, "right": {"vertex_start": 64310, "vertex_count": 64122} },
   "n_parcels": 400,
   "buffers": {
-    "positions": { "offset": 0,      "count": 61452, "dtype": "float32", "item_size": 3 },
-    "faces":     { "offset": 245808, "count": 122880, "dtype": "uint32", "item_size": 3 },
-    "parcel":    { "offset": 737328, "count": 20484, "dtype": "int16",  "item_size": 1 }
+    "positions":  { "offset": 0, "count": 385296, "dtype": "float32", "item_size": 3 },
+    "faces":      { "offset": 1541184, "count": 628656, "dtype": "uint32", "item_size": 3 },
+    "parcel":     { "offset": 4055808, "count": 128432, "dtype": "int16", "item_size": 1 },
+    "normals":    { "offset": 4312672, "count": 385296, "dtype": "int16", "item_size": 3 },
+    "shade":      { "offset": 5083264, "count": 128432, "dtype": "uint8", "item_size": 1 }
   }
 }
 ```
 
-`offset` is in bytes inside `cortex.bin`. Face indices are global (right-hemisphere faces already offset by 10242). `parcel[v]` is the parcel index of vertex `v` (`-1` = medial wall, drawn grey).
+`offset` is in bytes inside `cortex.bin`. Face indices are global (right-hemisphere faces already offset by the left's vertex count). `parcel[v]` is the parcel index of vertex `v` (`-1` = medial wall, drawn grey).
+
+`normals` and `shade` are optional, and meshes exported without them still load. `normals` are unit vectors × 32767. `shade` is the depth of the folds (FreeSurfer's `sulc`): 255 on the ridges, 0 at the bottom. The viewer darkens the colours a little with it, to show shape only.
 
 ## API notes
 
